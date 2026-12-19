@@ -1,14 +1,26 @@
+#include <iostream>
+
 #include "DynamicArray.h"
 #include "SinglyLinkedList.h"
+#include "BinarySearchTree.h"
+
+using namespace std;
 
 int main()
 {
-    // Create both data structures
+    // =========================================
+    // CREATE THREE DATA STRUCTURES
+    // =========================================
+
     DynamicArray array;
     SinglyLinkedList list;
+    BinarySearchTree bst;
 
 
-    // Create sample records
+    // =========================================
+    // CREATE SAMPLE SOLAR RECORDS
+    // =========================================
+
     SolarRecord r1 = {
         100001, 24, "2026-11-03", 4.75, 38.2, "Normal"
     };
@@ -23,62 +35,131 @@ int main()
 
 
     // =========================================
-    // INSERT RECORDS
+    // INSERTION
     // =========================================
 
     cout << "\n========== INSERTION ==========\n";
 
     cout << "\nDynamic Array:\n";
 
-    cout << array.insert(r1) << endl;
     cout << array.insert(r2) << endl;
+    cout << array.insert(r1) << endl;
     cout << array.insert(r3) << endl;
 
 
     cout << "\nSingly Linked List:\n";
 
-    cout << list.insert(r1) << endl;
     cout << list.insert(r2) << endl;
+    cout << list.insert(r1) << endl;
     cout << list.insert(r3) << endl;
 
 
+    cout << "\nBinary Search Tree:\n";
+
+    cout << bst.insert(r2) << endl;
+    cout << bst.insert(r1) << endl;
+    cout << bst.insert(r3) << endl;
+
+
     // =========================================
-    // DISPLAY SIZES
+    // DUPLICATE INSERTION TEST
+    // =========================================
+
+    cout << "\n========== DUPLICATE INSERTION TEST ==========\n";
+
+    cout << "Dynamic Array: "
+         << array.insert(r1) << endl;
+
+    cout << "Singly Linked List: "
+         << list.insert(r1) << endl;
+
+    cout << "Binary Search Tree: "
+         << bst.insert(r1) << endl;
+
+
+    // =========================================
+    // CHECK RECORD COUNTS
     // =========================================
 
     cout << "\n========== RECORD COUNTS ==========\n";
 
-    cout << "Dynamic Array Size: "
+    cout << "Dynamic Array: "
          << array.getSize() << endl;
 
-    cout << "Singly Linked List Size: "
+    cout << "Singly Linked List: "
          << list.getSize() << endl;
+
+    cout << "Binary Search Tree: "
+         << bst.getSize() << endl;
 
 
     // =========================================
-    // SEARCH RECORD
+    // SEARCHING
     // =========================================
 
     cout << "\n========== SEARCHING ==========\n";
 
-    cout << "\nSearching Record 100002 in Dynamic Array:\n";
+    cout << "\nSearching Record ID: 100002\n";
+
 
     SolarRecord* foundArray = array.search(100002);
 
     if (foundArray != nullptr)
+    {
+        cout << "\nDynamic Array: Record Found!\n";
         displayRecord(*foundArray);
+    }
     else
-        cout << "Record Not Found!" << endl;
+    {
+        cout << "Dynamic Array: Record Not Found!\n";
+    }
 
-
-    cout << "\nSearching Record 100002 in Linked List:\n";
 
     SolarRecord* foundList = list.search(100002);
 
     if (foundList != nullptr)
+    {
+        cout << "\nSingly Linked List: Record Found!\n";
         displayRecord(*foundList);
+    }
     else
-        cout << "Record Not Found!" << endl;
+    {
+        cout << "Singly Linked List: Record Not Found!\n";
+    }
+
+
+    SolarRecord* foundBST = bst.search(100002);
+
+    if (foundBST != nullptr)
+    {
+        cout << "\nBinary Search Tree: Record Found!\n";
+        displayRecord(*foundBST);
+    }
+    else
+    {
+        cout << "Binary Search Tree: Record Not Found!\n";
+    }
+
+
+    // =========================================
+    // SEARCH NON-EXISTING RECORD
+    // =========================================
+
+    cout << "\n========== SEARCH MISSING RECORD ==========\n";
+
+    cout << "Searching Record ID: 999999\n";
+
+    cout << "Dynamic Array: "
+         << (array.search(999999) == nullptr ? "Not Found" : "Found")
+         << endl;
+
+    cout << "Singly Linked List: "
+         << (list.search(999999) == nullptr ? "Not Found" : "Found")
+         << endl;
+
+    cout << "Binary Search Tree: "
+         << (bst.search(999999) == nullptr ? "Not Found" : "Found")
+         << endl;
 
 
     // =========================================
@@ -91,42 +172,101 @@ int main()
         100002, 30, "2026-11-06", 5.50, 39.5, "Normal"
     };
 
-    cout << "\nDynamic Array Update: ";
+
+    cout << "Dynamic Array Update: ";
 
     if (array.update(100002, updatedRecord))
-        cout << "Successful!" << endl;
+        cout << "Successful!\n";
     else
-        cout << "Failed!" << endl;
+        cout << "Failed!\n";
 
 
     cout << "Singly Linked List Update: ";
 
     if (list.update(100002, updatedRecord))
-        cout << "Successful!" << endl;
+        cout << "Successful!\n";
     else
-        cout << "Failed!" << endl;
+        cout << "Failed!\n";
+
+
+    cout << "Binary Search Tree Update: ";
+
+    if (bst.update(100002, updatedRecord))
+        cout << "Successful!\n";
+    else
+        cout << "Failed!\n";
 
 
     // =========================================
-    // DELETE RECORD
+    // VERIFY UPDATED RECORD
+    // =========================================
+
+    cout << "\n========== VERIFY UPDATED RECORD ==========\n";
+
+    SolarRecord* updatedArray = array.search(100002);
+    SolarRecord* updatedList = list.search(100002);
+    SolarRecord* updatedBST = bst.search(100002);
+
+    if (updatedArray != nullptr)
+        displayRecord(*updatedArray);
+
+    if (updatedList != nullptr)
+        displayRecord(*updatedList);
+
+    if (updatedBST != nullptr)
+        displayRecord(*updatedBST);
+
+
+    // =========================================
+    // DELETION
     // =========================================
 
     cout << "\n========== DELETION ==========\n";
 
+    cout << "Deleting Record ID: 100002\n";
+
+
     cout << "\nDynamic Array: ";
 
-    if (array.remove(100001))
-        cout << "Record Deleted Successfully!" << endl;
+    if (array.remove(100002))
+        cout << "Deleted Successfully!\n";
     else
-        cout << "Record Not Found!" << endl;
+        cout << "Record Not Found!\n";
 
 
     cout << "Singly Linked List: ";
 
-    if (list.remove(100001))
-        cout << "Record Deleted Successfully!" << endl;
+    if (list.remove(100002))
+        cout << "Deleted Successfully!\n";
     else
-        cout << "Record Not Found!" << endl;
+        cout << "Record Not Found!\n";
+
+
+    cout << "Binary Search Tree: ";
+
+    if (bst.remove(100002))
+        cout << "Deleted Successfully!\n";
+    else
+        cout << "Record Not Found!\n";
+
+
+    // =========================================
+    // VERIFY DELETION
+    // =========================================
+
+    cout << "\n========== VERIFY DELETION ==========\n";
+
+    cout << "Dynamic Array: "
+         << (array.search(100002) == nullptr ? "Record Deleted" : "Record Exists")
+         << endl;
+
+    cout << "Singly Linked List: "
+         << (list.search(100002) == nullptr ? "Record Deleted" : "Record Exists")
+         << endl;
+
+    cout << "Binary Search Tree: "
+         << (bst.search(100002) == nullptr ? "Record Deleted" : "Record Exists")
+         << endl;
 
 
     // =========================================
@@ -143,8 +283,13 @@ int main()
     list.displayAll();
 
 
+    cout << "\n========== FINAL BINARY SEARCH TREE ==========\n";
+
+    bst.displayAll();
+
+
     // =========================================
-    // FINAL SIZE COMPARISON
+    // FINAL COMPARISON
     // =========================================
 
     cout << "\n========== FINAL COMPARISON ==========\n";
@@ -155,6 +300,11 @@ int main()
     cout << "Singly Linked List Records: "
          << list.getSize() << endl;
 
+    cout << "Binary Search Tree Records: "
+         << bst.getSize() << endl;
+
+
+    cout << "\n========== ALL TESTS COMPLETED ==========\n";
 
     return 0;
 }
