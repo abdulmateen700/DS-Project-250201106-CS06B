@@ -360,7 +360,7 @@ public:
              << loadedRecords << endl;
 
         cout << "Rejected Records: "
-             << rejectedRecords << endl;
+             << rejectedRecords << " " << endl;
 
         return true;
     }
