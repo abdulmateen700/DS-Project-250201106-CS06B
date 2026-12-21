@@ -17,47 +17,73 @@
 #include "SinglyLinkedList.h"
 #include "BinarySearchTree.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#pragma comment(lib, "Psapi.lib")
+#endif
+
 using namespace std;
 
 class Benchmark
 {
 private:
 
-    static const int OPERATIONS = 1000;
+    static const int OPERATIONS = 10000;
+    static const int REPETITIONS = 5;
 
-    // =====================================
-    // CHECK RECORD EXISTENCE
-    // =====================================
-
-    static bool exists(DynamicArray& ds, int id)
+    struct Operation
     {
-        return ds.search(id) != nullptr;
+        char type;
+        int id;
+        SolarRecord record;
+        bool expected;
+    };
+
+    struct Results
+    {
+        double insertTime = 0;
+        double searchTime = 0;
+        double updateTime = 0;
+        double deleteTime = 0;
+
+        int successful = 0;
+        int rejected = 0;
+        int unexpected = 0;
+
+        double memoryMB = -1;
+    };
+
+    static SolarRecord createRecord(int id, mt19937& gen)
+    {
+        uniform_int_distribution<int> panel(1, 500);
+        uniform_real_distribution<double> energy(0.0, 8.0);
+        uniform_real_distribution<double> voltage(30.0, 45.0);
+
+        const string statuses[] =
+        {
+            "Normal", "Warning", "Offline"
+        };
+
+        uniform_int_distribution<int> status(0, 2);
+
+        SolarRecord r;
+
+        r.recordID = id;
+        r.panelID = panel(gen);
+        r.date = "2026-11-15";
+        r.energyKWh = energy(gen);
+        r.voltage = voltage(gen);
+        r.status = statuses[status(gen)];
+
+        return r;
     }
 
- 
-    static bool exists(SinglyLinkedList& ds, int id)
-    {
-        return ds.search(id) != nullptr;
-    }
-
-    static bool exists(BinarySearchTree& ds, int id)
-    {
-        return ds.search(id) != nullptr;
-    }
-
-    // =====================================
-    // LOAD DATASET IN SHUFFLED ORDER
-    // =====================================
-
-    template <typename Structure>
     static bool loadDataset(
         const string& filename,
-        Structure& ds,
-        int& loaded)
+        vector<SolarRecord>& records)
     {
         ifstream file(filename.c_str());
-
-        loaded = 0;
 
         if (!file.is_open())
         {
@@ -70,7 +96,14 @@ private:
         if (!getline(file, line))
             return false;
 
-        vector<SolarRecord> records;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+
+        if (line != "recordID,panelID,date,energyKWh,voltage,status")
+        {
+            cout << "Invalid CSV header: " << filename << endl;
+            return false;
+        }
 
         while (getline(file, line))
         {
@@ -80,315 +113,391 @@ private:
             if (line.empty())
                 continue;
 
-            SolarRecord record;
+            SolarRecord r;
 
-            if (!Dataset::parseRecord(line, record))
+            if (!Dataset::parseRecord(line, r))
             {
-                cout << "Invalid CSV record!" << endl;
+                cout << "Invalid CSV record in " << filename << endl;
                 return false;
             }
 
-            records.push_back(record);
+            records.push_back(r);
         }
 
-        if (file.bad())
-            return false;
-
-        file.close();
-
-        // Same shuffled order for all structures
-
-        mt19937 generator(12345);
-
-        shuffle(
-            records.begin(),
-            records.end(),
-            generator
-        );
-
-        for (size_t i = 0; i < records.size(); i++)
-        {
-            if (!ds.insert(records[i]))
-                return false;
-
-            loaded++;
-        }
-
-        return true;
+        return !file.bad();
     }
 
-    // =====================================
-    // CREATE TEST RECORD
-    // =====================================
-
-    static SolarRecord createRecord(int id)
+    static vector<Operation> createWorkload(
+        const vector<SolarRecord>& records,
+        unsigned int seed)
     {
-        SolarRecord record;
+        vector<Operation> operations;
+        vector<int> activeIDs;
 
-        record.recordID = id;
-        record.panelID = (id % 500) + 1;
-        record.date = "2026-11-15";
-        record.energyKWh = 4.5;
-        record.voltage = 38.5;
-        record.status = "Normal";
+        mt19937 gen(seed);
 
-        return record;
+        for (const SolarRecord& r : records)
+            activeIDs.push_back(r.recordID);
+
+        int nextID = 1000000;
+
+        operations.reserve(OPERATIONS);
+
+        for (int i = 0; i < OPERATIONS; i++)
+        {
+            Operation op{};
+
+            int type = i % 100;
+
+            // 40% SEARCH
+            if (type < 40)
+            {
+                op.type = 'S';
+
+                if (i % 2 == 0)
+                {
+                    uniform_int_distribution<int> pick(
+                        0, static_cast<int>(activeIDs.size()) - 1
+                    );
+
+                    op.id = activeIDs[pick(gen)];
+                    op.expected = true;
+                }
+                else
+                {
+                    op.id = 2100000000 + i;
+                    op.expected = false;
+                }
+            }
+
+            // 25% INSERT
+            else if (type < 65)
+            {
+                op.type = 'I';
+
+                if (i % 2 == 0)
+                {
+                    op.id = nextID++;
+                    op.record = createRecord(op.id, gen);
+                    op.expected = true;
+
+                    activeIDs.push_back(op.id);
+                }
+                else
+                {
+                    uniform_int_distribution<int> pick(
+                        0, static_cast<int>(activeIDs.size()) - 1
+                    );
+
+                    op.id = activeIDs[pick(gen)];
+                    op.record = createRecord(op.id, gen);
+                    op.expected = false;
+                }
+            }
+
+            // 20% UPDATE
+            else if (type < 85)
+            {
+                op.type = 'U';
+
+                if (i % 2 == 0)
+                {
+                    uniform_int_distribution<int> pick(
+                        0, static_cast<int>(activeIDs.size()) - 1
+                    );
+
+                    op.id = activeIDs[pick(gen)];
+                    op.expected = true;
+                }
+                else
+                {
+                    op.id = 2100000000 + i;
+                    op.expected = false;
+                }
+
+                op.record = createRecord(op.id, gen);
+            }
+
+            // 15% DELETE
+            else
+            {
+                op.type = 'D';
+
+                if (i % 2 == 0)
+                {
+                    uniform_int_distribution<int> pick(
+                        0, static_cast<int>(activeIDs.size()) - 1
+                    );
+
+                    int index = pick(gen);
+
+                    op.id = activeIDs[index];
+                    op.expected = true;
+
+                    activeIDs[index] = activeIDs.back();
+                    activeIDs.pop_back();
+                }
+                else
+                {
+                    op.id = 2100000000 + i;
+                    op.expected = false;
+                }
+            }
+
+            operations.push_back(op);
+        }
+
+        return operations;
     }
 
-    // =====================================
-    // BENCHMARK ONE STRUCTURE
-    // =====================================
+    static double getProcessMemoryMB()
+    {
+#ifdef _WIN32
+        PROCESS_MEMORY_COUNTERS_EX memory;
+
+        ZeroMemory(&memory, sizeof(memory));
+
+        memory.cb = sizeof(memory);
+
+        if (GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory),
+            sizeof(memory)))
+        {
+            return memory.WorkingSetSize / (1024.0 * 1024.0);
+        }
+#endif
+
+        return -1.0;
+    }
 
     template <typename Structure>
-
-    static bool testStructure(
+    static bool runStructure(
         const string& name,
-        const string& filename,
+        const vector<SolarRecord>& records,
+        const vector<Operation>& operations,
         int datasetSize,
-        Structure& ds,
+        int repetition,
         ofstream& output)
     {
+        Structure ds;
+
+        Results result;
+
         using Clock = chrono::steady_clock;
 
-        cout << "\nTesting: " << name << endl;
+        cout << "\nTesting " << name
+             << " | Dataset: " << datasetSize
+             << " | Run: " << repetition << endl;
 
-        int loaded = 0;
-
-        if (!loadDataset(filename, ds, loaded))
+        // Load initial records (outside operation timings).
+        for (const SolarRecord& r : records)
         {
-            cout << "Dataset loading failed!" << endl;
+            if (!ds.insert(r))
+            {
+                cout << "Initial loading failed!\n";
+                return false;
+            }
+        }
+
+        if (ds.getSize() != datasetSize)
             return false;
-        }
 
-        if (loaded != datasetSize)
+        result.memoryMB = getProcessMemoryMB();
+
+        // Replay exactly the same operations.
+        for (const Operation& op : operations)
         {
-            cout << "Incorrect number of loaded records!" << endl;
-            return false;
-        }
+            bool actual = false;
 
-        cout << "Records Loaded: " << loaded << endl;
+            Clock::time_point start = Clock::now();
 
-        double insertionTime;
-        double searchTime;
-        double updateTime;
-        double deletionTime;
+            switch (op.type)
+            {
+                case 'I':
+                    actual = ds.insert(op.record);
+                    break;
 
-        Clock::time_point start;
-        Clock::time_point finish;
+                case 'S':
+                    actual = (ds.search(op.id) != nullptr);
+                    break;
 
-        // =================================
-        // INSERTION
-        // =================================
+                case 'U':
+                    actual = ds.update(op.id, op.record);
+                    break;
 
-        start = Clock::now();
+                case 'D':
+                    actual = ds.remove(op.id);
+                    break;
+            }
 
-        for (int i = 0; i < OPERATIONS; i++)
-        {
-            SolarRecord record = createRecord(300001 + i);
+            Clock::time_point finish = Clock::now();
 
-            ds.insert(record);
-        }
+            double elapsed =
+                chrono::duration<double, milli>(
+                    finish - start
+                ).count();
 
-        finish = Clock::now();
+            switch (op.type)
+            {
+                case 'I':
+                    result.insertTime += elapsed;
+                    break;
 
-        insertionTime =
-            chrono::duration<double, milli>(
-                finish - start
-            ).count();
+                case 'S':
+                    result.searchTime += elapsed;
+                    break;
 
-        // =================================
-        // SEARCHING
-        // =================================
+                case 'U':
+                    result.updateTime += elapsed;
+                    break;
 
-        int successfulSearches = 0;
+                case 'D':
+                    result.deleteTime += elapsed;
+                    break;
+            }
 
-        start = Clock::now();
-
-        for (int i = 0; i < OPERATIONS; i++)
-        {
-            int id;
-
-            if (i % 2 == 0)
-                id = 100001 + (i * 97) % datasetSize;
+            if (actual == op.expected)
+            {
+                if (actual)
+                    result.successful++;
+                else
+                    result.rejected++;
+            }
             else
-                id = 900000 + i;
-
-            if (exists(ds, id))
-                successfulSearches++;
+            {
+                result.unexpected++;
+            }
         }
 
-        finish = Clock::now();
+        double totalTime =
+            result.insertTime +
+            result.searchTime +
+            result.updateTime +
+            result.deleteTime;
 
-        searchTime =
-            chrono::duration<double, milli>(
-                finish - start
-            ).count();
-
-        // =================================
-        // UPDATING
-        // =================================
-
-        int successfulUpdates = 0;
-
-        start = Clock::now();
-
-        for (int i = 0; i < OPERATIONS; i++)
-        {
-            int id = 100001 + (i % datasetSize);
-
-            SolarRecord record = createRecord(id);
-
-            if (ds.update(id, record))
-                successfulUpdates++;
-        }
-
-        finish = Clock::now();
-
-        updateTime =
-            chrono::duration<double, milli>(
-                finish - start
-            ).count();
-
-        // =================================
-        // DELETION
-        // =================================
-
-        int successfulDeletes = 0;
-
-        start = Clock::now();
-
-        for (int i = 0; i < OPERATIONS; i++)
-        {
-            if (ds.remove(300001 + i))
-                successfulDeletes++;
-        }
-
-        finish = Clock::now();
-
-        deletionTime =
-            chrono::duration<double, milli>(
-                finish - start
-            ).count();
-
-        // =================================
-        // DISPLAY RESULTS
-        // =================================
+        bool passed = (result.unexpected == 0);
 
         cout << fixed << setprecision(4);
 
-        cout << "\nInsertion: " << insertionTime << " ms";
+        cout << "Insertion: " << result.insertTime << " ms\n";
+        cout << "Search: " << result.searchTime << " ms\n";
+        cout << "Update: " << result.updateTime << " ms\n";
+        cout << "Deletion: " << result.deleteTime << " ms\n";
 
-        cout << "\nSearching: " << searchTime << " ms";
+        cout << "Successful operations: "
+             << result.successful << endl;
 
-        cout << "\nUpdating: " << updateTime << " ms";
+        cout << "Expected rejections: "
+             << result.rejected << endl;
 
-        cout << "\nDeletion: " << deletionTime << " ms";
+        cout << "Unexpected failures: "
+             << result.unexpected << endl;
 
-        cout << "\nSuccessful Searches: "
-             << successfulSearches;
+        cout << "Total time: " << totalTime << " ms\n";
 
-        cout << "\nSuccessful Updates: "
-             << successfulUpdates;
+        cout << "Process working set: "
+             << result.memoryMB << " MB\n";
 
-        cout << "\nSuccessful Deletions: "
-             << successfulDeletes << endl;
+        cout << "Run status: "
+             << (passed ? "PASS" : "FAIL") << endl;
 
-        // =================================
-        // SAVE RESULTS
-        // =================================
+        output
+            << name << ","
+            << datasetSize << ","
+            << repetition << ","
+            << result.insertTime << ","
+            << result.searchTime << ","
+            << result.updateTime << ","
+            << result.deleteTime << ","
+            << totalTime << ","
+            << result.memoryMB << ","
+            << OPERATIONS << ","
+            << result.successful << ","
+            << result.rejected << ","
+            << result.unexpected << ","
+            << (passed ? "PASS" : "FAIL")
+            << "\n";
 
-        output << name << ","
-               << datasetSize << ","
-               << insertionTime << ","
-               << searchTime << ","
-               << updateTime << ","
-               << deletionTime << ","
-               << successfulSearches << ","
-               << successfulUpdates << ","
-               << successfulDeletes << "\n";
-
-        return true;
+        return passed;
     }
-
-    // =====================================
-    // RUN ALL THREE STRUCTURES
-    // =====================================
 
     static bool runDataset(
         const string& filename,
         int size,
         ofstream& output)
     {
-        bool success = true;
+        vector<SolarRecord> records;
 
+        if (!loadDataset(filename, records))
+            return false;
+
+        if (static_cast<int>(records.size()) != size)
         {
-            DynamicArray array;
-
-            if (!testStructure(
-                "Dynamic Array",
-                filename,
-                size,
-                array,
-                output))
-                success = false;
+            cout << "Dataset size mismatch: " << filename << endl;
+            return false;
         }
 
-        {
-            SinglyLinkedList list;
+        bool allPassed = true;
 
-            if (!testStructure(
-                "Singly Linked List",
-                filename,
-                size,
-                list,
-                output))
-                success = false;
+        for (int repetition = 1;
+             repetition <= REPETITIONS;
+             repetition++)
+        {
+            // Identical workload for all structures in this repetition.
+            vector<Operation> operations =
+                createWorkload(records, 54321 + repetition);
+
+            {
+                if (!runStructure<DynamicArray>(
+                    "Dynamic Array", records, operations,
+                    size, repetition, output))
+                    allPassed = false;
+            }
+
+            {
+                if (!runStructure<SinglyLinkedList>(
+                    "Singly Linked List", records, operations,
+                    size, repetition, output))
+                    allPassed = false;
+            }
+
+            {
+                if (!runStructure<BinarySearchTree>(
+                    "Binary Search Tree", records, operations,
+                    size, repetition, output))
+                    allPassed = false;
+            }
         }
 
-        {
-            BinarySearchTree bst;
-
-            if (!testStructure(
-                "Binary Search Tree",
-                filename,
-                size,
-                bst,
-                output))
-                success = false;
-        }
-
-        return success;
+        return allPassed;
     }
 
 public:
 
-    // =====================================
-    // MAIN BENCHMARK FUNCTION
-    // =====================================
-
     static void runAll()
     {
-        ofstream output("benchmark_results.csv");
+        ofstream output(
+            "benchmark_results.csv",
+            ios::out | ios::trunc
+        );
 
         if (!output.is_open())
         {
-            cout << "Cannot create benchmark CSV!" << endl;
+            cout << "Cannot create benchmark_results.csv\n";
             return;
         }
 
-        output << "Structure,"
-               << "DatasetSize,"
-               << "Insertion_ms,"
-               << "Search_ms,"
-               << "Update_ms,"
-               << "Deletion_ms,"
-               << "SuccessfulSearches,"
-               << "SuccessfulUpdates,"
-               << "SuccessfulDeletes\n";
+        output
+            << "Structure,DatasetSize,Run,"
+            << "Insertion_ms,Search_ms,Update_ms,"
+            << "Deletion_ms,Total_ms,ProcessWorkingSet_MB,"
+            << "Operations,SuccessfulOperations,"
+            << "ExpectedRejections,UnexpectedFailures,RunStatus\n";
 
-        cout << "\n====================================\n";
-        cout << "       SOLARLOG BENCHMARK\n";
-        cout << "====================================\n";
+        cout << "\n========================================\n";
+        cout << "       SOLARLOG BENCHMARK SYSTEM\n";
+        cout << "========================================\n";
 
         bool success = true;
 
@@ -406,14 +515,17 @@ public:
 
         output.close();
 
+        cout << "\n========================================\n";
+
         if (success)
-            cout << "\nBENCHMARK COMPLETED SUCCESSFULLY!\n";
+            cout << "ALL BENCHMARK RUNS PASSED!\n";
         else
-            cout << "\nBENCHMARK COMPLETED WITH ERRORS!\n";
+            cout << "BENCHMARK FINISHED WITH ERRORS!\n";
 
-        cout << "Results saved in benchmark_results.csv\n";
+        cout << "Results: benchmark_results.csv\n";
+        cout << "Expected rows: 60\n";
+        cout << "========================================\n";
     }
-
 };
 
 #endif
