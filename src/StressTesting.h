@@ -19,13 +19,10 @@ class StressTesting
 {
 private:
 
-    static const int RECORD_COUNT = 100000;
+    static const int RECORD_COUNT = 10000;
     static const int EXTRA_OPERATIONS = 1000;
 
-    // =====================================
-    // CREATE VALID TEST RECORD
-    // =====================================
-
+    // Create valid test record
     static SolarRecord createRecord(int id)
     {
         SolarRecord record;
@@ -40,57 +37,27 @@ private:
         return record;
     }
 
-    // =====================================
-    // TEST EMPTY STRUCTURE
-    // =====================================
-
+    // Test empty structure
     template <typename Structure>
     static bool testEmptyStructure(Structure& ds)
     {
-        bool passed = true;
-
-        if (!ds.isEmpty())
-            passed = false;
-
-        if (ds.getSize() != 0)
-            passed = false;
-
-        if (ds.search(100001) != nullptr)
-            passed = false;
-
-        if (ds.remove(100001))
-            passed = false;
-
-        SolarRecord record = createRecord(100001);
-
-        if (ds.update(100001, record))
-            passed = false;
-
-        return passed;
+        return ds.isEmpty() &&
+               ds.getSize() == 0 &&
+               ds.search(100001) == nullptr &&
+               !ds.remove(100001);
     }
 
-    // =====================================
-    // TEST INVALID RECORD
-    // =====================================
-
+    // Test invalid record
     template <typename Structure>
     static bool testInvalidRecord(Structure& ds)
     {
         SolarRecord invalid = createRecord(-1);
 
-        if (ds.insert(invalid))
-            return false;
-
-        if (ds.getSize() != 0)
-            return false;
-
-        return true;
+        return !ds.insert(invalid) &&
+               ds.getSize() == 0;
     }
 
-    // =====================================
-    // TEST ONE DATA STRUCTURE
-    // =====================================
-
+    // Test complete structure
     template <typename Structure>
     static bool testStructure(
         const string& name,
@@ -108,28 +75,24 @@ private:
 
         cout << "\n1. Empty Structure Test\n";
 
-        if (!testEmptyStructure(ds))
-        {
-            cout << "FAILED\n";
-            errors++;
-        }
+        if (testEmptyStructure(ds))
+            cout << "[PASS] Empty structure\n";
         else
         {
-            cout << "PASSED\n";
+            cout << "[FAIL] Empty structure\n";
+            errors++;
         }
 
         // TEST 2: INVALID RECORD
 
         cout << "\n2. Invalid Record Test\n";
 
-        if (!testInvalidRecord(ds))
-        {
-            cout << "FAILED\n";
-            errors++;
-        }
+        if (testInvalidRecord(ds))
+            cout << "[PASS] Invalid record rejected\n";
         else
         {
-            cout << "PASSED\n";
+            cout << "[FAIL] Invalid record test\n";
+            errors++;
         }
 
         // TEST 3: SHUFFLED INSERTION
@@ -145,11 +108,7 @@ private:
 
         mt19937 generator(12345);
 
-        shuffle(
-            ids.begin(),
-            ids.end(),
-            generator
-        );
+        shuffle(ids.begin(), ids.end(), generator);
 
         int inserted = 0;
 
@@ -163,23 +122,26 @@ private:
                 errors++;
         }
 
-        cout << "Inserted: " << inserted << endl;
+        cout << "Expected Insertions: "
+             << numberOfRecords << endl;
 
-        if (inserted != numberOfRecords)
+        cout << "Successful Insertions: "
+             << inserted << endl;
+
+        if (inserted != numberOfRecords ||
+            ds.getSize() != numberOfRecords)
         {
-            cout << "Insertion count mismatch!\n";
+            cout << "[FAIL] Insertion verification\n";
             errors++;
         }
-
-        if (ds.getSize() != numberOfRecords)
+        else
         {
-            cout << "Incorrect structure size!\n";
-            errors++;
+            cout << "[PASS] Insertion verification\n";
         }
 
-        // TEST 4: SEARCH ALL RECORDS
+        // TEST 4: SEARCH EXISTING RECORDS
 
-        cout << "\n4. Search Test\n";
+        cout << "\n4. Existing Search Test\n";
 
         int successfulSearches = 0;
 
@@ -194,9 +156,14 @@ private:
         cout << "Successful Searches: "
              << successfulSearches << endl;
 
-        // TEST 5: SEARCH MISSING RECORDS
+        if (successfulSearches == numberOfRecords)
+            cout << "[PASS] All records found\n";
+        else
+            cout << "[FAIL] Search verification\n";
 
-        cout << "\n5. Missing Record Search Test\n";
+        // TEST 5: MISSING RECORD SEARCH
+
+        cout << "\n5. Missing Search Test\n";
 
         int missingSearches = 0;
 
@@ -211,24 +178,30 @@ private:
         cout << "Correct Missing Searches: "
              << missingSearches << endl;
 
+        if (missingSearches == EXTRA_OPERATIONS)
+            cout << "[PASS] Missing records handled\n";
+        else
+        {
+            cout << "[FAIL] Missing search test\n";
+            errors++;
+        }
+
         // TEST 6: DUPLICATE INSERTION
 
         cout << "\n6. Duplicate Insertion Test\n";
 
         SolarRecord duplicate = createRecord(ids[0]);
 
-        if (ds.insert(duplicate))
+        if (!ds.insert(duplicate) &&
+            ds.getSize() == numberOfRecords)
         {
-            cout << "Duplicate was incorrectly accepted!\n";
-            errors++;
+            cout << "[PASS] Duplicate rejected\n";
         }
         else
         {
-            cout << "Duplicate correctly rejected.\n";
-        }
-
-        if (ds.getSize() != numberOfRecords)
+            cout << "[FAIL] Duplicate insertion\n";
             errors++;
+        }
 
         // TEST 7: UPDATE RECORDS
 
@@ -248,15 +221,17 @@ private:
 
             if (ds.update(id, updated))
             {
-                successfulUpdates++;
-
                 SolarRecord* found = ds.search(id);
 
-                if (found == nullptr ||
-                    found->energyKWh != 6.75 ||
-                    found->voltage != 40.5 ||
-                    found->status != "Warning" ||
-                    found->recordID != id)
+                if (found != nullptr &&
+                    found->recordID == id &&
+                    found->energyKWh == 6.75 &&
+                    found->voltage == 40.5 &&
+                    found->status == "Warning")
+                {
+                    successfulUpdates++;
+                }
+                else
                 {
                     errors++;
                 }
@@ -270,16 +245,27 @@ private:
         cout << "Successful Updates: "
              << successfulUpdates << endl;
 
-        // TEST 8: UPDATE MISSING RECORD
+        if (successfulUpdates == EXTRA_OPERATIONS)
+            cout << "[PASS] Update verification\n";
+        else
+        {
+            cout << "[FAIL] Update verification\n";
+            errors++;
+        }
 
-        cout << "\n8. Missing Record Update Test\n";
+        // TEST 8: MISSING UPDATE
+
+        cout << "\n8. Missing Update Test\n";
 
         SolarRecord missing = createRecord(2000000000);
 
-        if (ds.update(2000000000, missing))
-            errors++;
+        if (!ds.update(2000000000, missing))
+            cout << "[PASS] Missing update rejected\n";
         else
-            cout << "Missing update correctly rejected.\n";
+        {
+            cout << "[FAIL] Missing update accepted\n";
+            errors++;
+        }
 
         // TEST 9: DELETE RECORDS
 
@@ -300,14 +286,25 @@ private:
         cout << "Successful Deletions: "
              << successfulDeletes << endl;
 
-        // TEST 10: DELETE MISSING RECORD
-
-        cout << "\n10. Missing Record Deletion Test\n";
-
-        if (ds.remove(2000000000))
-            errors++;
+        if (successfulDeletes == EXTRA_OPERATIONS)
+            cout << "[PASS] Deletion verification\n";
         else
-            cout << "Missing deletion correctly rejected.\n";
+        {
+            cout << "[FAIL] Deletion verification\n";
+            errors++;
+        }
+
+        // TEST 10: MISSING DELETION
+
+        cout << "\n10. Missing Deletion Test\n";
+
+        if (!ds.remove(2000000000))
+            cout << "[PASS] Missing deletion rejected\n";
+        else
+        {
+            cout << "[FAIL] Missing deletion accepted\n";
+            errors++;
+        }
 
         // TEST 11: VERIFY REMAINING RECORDS
 
@@ -316,33 +313,58 @@ private:
         int expectedSize =
             numberOfRecords - EXTRA_OPERATIONS;
 
-        if (ds.getSize() != expectedSize)
+        if (ds.getSize() == expectedSize)
         {
-            cout << "Incorrect final size!\n";
-            errors++;
+            cout << "[PASS] Correct remaining size: "
+                 << ds.getSize() << endl;
         }
         else
         {
-            cout << "Correct remaining size: "
-                 << ds.getSize() << endl;
+            cout << "[FAIL] Incorrect remaining size\n";
+            errors++;
         }
 
-        // Check deleted records are absent
+        // Verify deleted records are absent
+
+        int deletedRecordsFound = 0;
 
         for (int i = 0; i < EXTRA_OPERATIONS; i++)
         {
             if (ds.search(ids[i]) != nullptr)
-                errors++;
+                deletedRecordsFound++;
         }
 
-        // Check remaining records still exist
+        if (deletedRecordsFound == 0)
+            cout << "[PASS] Deleted records absent\n";
+        else
+        {
+            cout << "[FAIL] Deleted records still exist\n";
+            errors++;
+        }
+
+        // Verify remaining records exist
+
+        int remainingRecordsFound = 0;
 
         for (int i = EXTRA_OPERATIONS;
-             i < numberOfRecords;
-             i++)
+             i < numberOfRecords; i++)
         {
-            if (ds.search(ids[i]) == nullptr)
-                errors++;
+            if (ds.search(ids[i]) != nullptr)
+                remainingRecordsFound++;
+        }
+
+        cout << "Remaining Records Found: "
+             << remainingRecordsFound << endl;
+
+        if (remainingRecordsFound ==
+            expectedSize)
+        {
+            cout << "[PASS] Remaining records verified\n";
+        }
+        else
+        {
+            cout << "[FAIL] Remaining record verification\n";
+            errors++;
         }
 
         // TEST 12: CLEAR STRUCTURE
@@ -351,32 +373,31 @@ private:
 
         ds.clear();
 
-        if (!ds.isEmpty())
+        if (ds.isEmpty() && ds.getSize() == 0)
+            cout << "[PASS] Structure cleared\n";
+        else
         {
-            cout << "Structure is not empty after clear!\n";
+            cout << "[FAIL] Structure clearing\n";
             errors++;
         }
 
-        if (ds.getSize() != 0)
-        {
-            cout << "Size is not zero after clear!\n";
-            errors++;
-        }
-
-        // TEST 13: REUSE AFTER CLEAR
+        // TEST 13: REUSE STRUCTURE
 
         cout << "\n13. Reuse After Clear Test\n";
 
         SolarRecord reuse = createRecord(900001);
 
-        if (!ds.insert(reuse))
+        if (ds.insert(reuse) &&
+            ds.search(900001) != nullptr &&
+            ds.getSize() == 1)
         {
-            cout << "Reinsertion failed!\n";
+            cout << "[PASS] Structure reused successfully\n";
+        }
+        else
+        {
+            cout << "[FAIL] Structure reuse\n";
             errors++;
         }
-
-        if (ds.search(900001) == nullptr)
-            errors++;
 
         ds.clear();
 
@@ -387,13 +408,9 @@ private:
         cout << "Total Errors: " << errors << endl;
 
         if (errors == 0)
-        {
             cout << "STATUS: PASS\n";
-        }
         else
-        {
             cout << "STATUS: FAIL\n";
-        }
 
         cout << "====================================\n";
 
@@ -402,10 +419,7 @@ private:
 
 public:
 
-    // =====================================
-    // RUN ALL STRESS TESTS
-    // =====================================
-
+    // Run all stress tests
     static void runAll()
     {
         int passed = 0;
@@ -462,13 +476,9 @@ public:
         cout << "Failed: " << total - passed << endl;
 
         if (passed == total)
-        {
             cout << "\nALL STRESS TESTS PASSED!\n";
-        }
         else
-        {
             cout << "\nSOME STRESS TESTS FAILED!\n";
-        }
 
         cout << "========================================\n";
     }

@@ -7,16 +7,18 @@
 class DynamicArray
 {
 private:
+
     SolarRecord* records;
     int size;
     int capacity;
 
-    // Increase array capacity when it becomes full
+    // Increase capacity when array becomes full
     void resize()
     {
         int newCapacity = capacity * 2;
 
-        SolarRecord* newRecords = new SolarRecord[newCapacity];
+        SolarRecord* newRecords =
+            new SolarRecord[newCapacity];
 
         for (int i = 0; i < size; i++)
         {
@@ -30,22 +32,43 @@ private:
     }
 
 public:
+
     // Constructor
     DynamicArray()
     {
         capacity = 2;
         size = 0;
+
         records = new SolarRecord[capacity];
     }
 
-    // Prevent unsafe copying of dynamic memory
+    // Prevent unsafe copying
     DynamicArray(const DynamicArray&) = delete;
+
     DynamicArray& operator=(const DynamicArray&) = delete;
 
     // Destructor
     ~DynamicArray()
     {
         delete[] records;
+    }
+
+    // Check whether array is empty
+    bool isEmpty() const
+    {
+        return size == 0;
+    }
+
+    // Return current number of records
+    int getSize() const
+    {
+        return size;
+    }
+
+    // Return allocated capacity
+    int getCapacity() const
+    {
+        return capacity;
     }
 
     // Insert a new record
@@ -61,6 +84,7 @@ public:
             resize();
 
         records[size] = record;
+
         size++;
 
         return true;
@@ -78,7 +102,7 @@ public:
         return nullptr;
     }
 
-    // Update record without changing its ID
+    // Update existing record
     bool update(int recordID, SolarRecord newValues)
     {
         SolarRecord* found = search(recordID);
@@ -113,6 +137,7 @@ public:
         if (index == -1)
             return false;
 
+        // Shift remaining records left
         for (int i = index; i < size - 1; i++)
         {
             records[i] = records[i + 1];
@@ -124,7 +149,7 @@ public:
     }
 
     // Display all records
-    void displayAll()
+    void displayAll() const
     {
         if (size == 0)
         {
@@ -136,16 +161,14 @@ public:
         {
             displayRecord(records[i]);
         }
+
+        cout << "Total Records: " << size << endl;
     }
 
-    int getSize()
+    // Clear all records
+    void clear()
     {
-        return size;
-    }
-
-    int getCapacity()
-    {
-        return capacity;
+        size = 0;
     }
 };
 
